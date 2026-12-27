@@ -93,6 +93,7 @@ await visit("desktop", { viewport: { width: 1280, height: 720 }, path: `?quality
   if (reverted === "no button" || reverted === "not reverted") throw new Error(`revert: ${reverted}`);
   // A GPU program, edited wrong, then right.
   await page.click('#tabs button[data-name="HULL"]', { force: true });
+  await wait(page, () => document.querySelector("#src textarea").value.includes("TO METALNESS"));
   const hull = await page.inputValue("#src textarea");
   await page.fill("#src textarea", hull.replace("MOVE 0.85 TO METALNESS", "MOVE 0.85 TO METALNES"));
   await wait(page, () => document.getElementById("said").classList.contains("bad"));
@@ -107,9 +108,12 @@ await visit("desktop", { viewport: { width: 1280, height: 720 }, path: `?quality
   console.log(`  ORIGIN: ${JSON.stringify(boss)}`);
   if (!(boss.shown && boss.shield > 99000)) throw new Error("ORIGIN's shield is not up");
   await show(page, "origin");
+  // On a slow GPU the tab can switch after the click returns, so wait for BOSS to be open.
   await page.click('#tabs button[data-name="BOSS"]', { force: true });
+  await wait(page, () => /01 BOSS-SHIELD +PIC 9\(5\) VALUE 99999\./.test(document.querySelector("#src textarea").value));
   const bossSource = await page.inputValue("#src textarea");
   await page.fill("#src textarea", bossSource.replace(/(01 BOSS-SHIELD +PIC 9\(5\) VALUE )99999\./, "$10."));
+  console.log(`  BOSS-SHIELD to 0: ${await page.evaluate(() => document.getElementById("said").textContent)}`);
   await wait(page, () => window.starCob.game.boss?.shield === 0 || window.starCob.game.state !== "boss");
   await page.evaluate(() => window.starCob.advance(80));
   await wait(page, () => !document.getElementById("end").hidden, null, 30_000);
