@@ -1,0 +1,105 @@
+# Builds the level from cobolverse's history as it is now, checks every COBOL program, plays the
+# game in Chrome on Linux (SwiftShader) and on Windows (ANGLE's Direct3D 11 backend, the one most
+# Windows GPUs use), and puts main on GitHub Pages, with a new level every morning.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The level, from cobolverse's history now
+        run: |
+          if ! node tools/snapshot.mjs _level.json; then
+            echo "::warning::The snapshot failed, so the level is the one in data/level.json."
+            cp data/level.json _level.json
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Every program compiles in cobgl, the GLSL validates, GnuCOBOL agrees, the game plays
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnucobol3 glslang-tools
+          npm test
+        env:
+          LEVEL: _level.json
+      - name: Build the site
+        run: sh site/build.sh _site _level.json
+      - name: Play it in Chrome (SwiftShader)
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          node site/check.mjs _site
+        env:
+          SHOTS: shots
+          LOG_SHOTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  direct3d:
+    # Chrome on Windows draws WebGL through ANGLE's Direct3D 11 backend, which turns down GLSL that
+    # SwiftShader takes. WARP is Direct3D 11 in software, so the runner needs no GPU.
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the site
+        shell: bash
+        run: sh site/build.sh _site
+      - name: Play it in Chrome on Direct3D 11
+        shell: bash
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1
+          node site/check.mjs _site
+        env:
+          ANGLE: d3d11-warp
+          MUST_BE: Direct3D11
+          SHOTS: shots-d3d11
+          LOG_SHOTS: ${{ github.event_name == 'pull_request' && '1' || '' }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: shots-d3d11
+          path: shots-d3d11
+          if-no-files-found: ignore
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    needs: [build, direct3d]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

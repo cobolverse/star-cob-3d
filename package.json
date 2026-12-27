@@ -1,0 +1,10 @@
+{
+  "name": "star-cob-3d",
+  "private": true,
+  "description": "Star Cob, remade in 3D on cob3d: a rail shooter through cobolverse's git history, drawn and run by COBOL",
+  "type": "module",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=20" },
+  "repository": "github:cobolverse/star-cob-3d",
+  "license": "MIT"
+}

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05060d">
+<title>Star Cob 3D: fly through cobolverse's history, drawn by a 3D engine written in COBOL</title>
+<meta name="description" content="A rail shooter whose level is the git history of the cobolverse organization, drawn by cob3d, a 3D engine written in COBOL. Shoot a commit to merge it. Edit the COBOL that runs your ship, the boss and the picture while you fly.">
+<meta property="og:title" content="Star Cob 3D">
+<meta property="og:description" content="Fly through cobolverse's git history. Shoot a commit to merge it. Every pixel and every rule is COBOL, and you can edit it while you fly.">
+<meta property="og:image" content="https://cobolverse.github.io/star-cob-3d/docs/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%2305060d'/><path d='M16 4l4 14h-8z' fill='%23efe6cf'/><path d='M3 19h26v3H3z' fill='%23efe6cf'/><circle cx='5' cy='24' r='2' fill='%2359b6ff'/><circle cx='27' cy='24' r='2' fill='%2359b6ff'/><path d='M14 12h4v3h-4z' fill='%23ff7a1a'/></svg>">
+<link rel="preload" href="app/fonts/unbounded-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app/style.css">
+</head>
+<body>
+<main id="app" class="loading">
+  <header id="bar">
+    <a id="brand" href="https://cobolverse.github.io/" aria-label="cobolverse"><span class="mark">STAR COB</span><span class="sup">3D</span></a>
+    <p id="tag">The level is <a href="https://github.com/cobolverse">cobolverse</a>'s git history. Every rule and every pixel is COBOL, drawn by <a href="https://github.com/cobolverse/cob3d">cob3d</a>.</p>
+    <nav id="buttons" aria-label="Game">
+      <button id="pause" type="button" aria-keyshortcuts="P" class="ghost">Pause</button>
+      <button id="mute" type="button" aria-pressed="false" class="ghost">Sound on</button>
+      <button id="settings-open" type="button" class="ghost" aria-haspopup="dialog">Settings</button>
+      <button id="full" type="button" class="ghost">Full screen</button>
+      <button id="code-toggle" type="button" aria-pressed="true" class="ghost">Code</button>
+    </nav>
+  </header>
+
+  <section id="history" aria-label="Your history">
+    <div id="history-head">
+      <h2><span class="cmd">git log --graph</span> <span id="branch">main</span></h2>
+      <p id="history-count">Nothing merged yet. Shoot a commit to merge it.</p>
+    </div>
+    <dl id="stats"></dl>
+    <p id="history-help">Click a <b class="bad">red</b> node to revert it. Click a commit on the <b class="side">side branch</b> to cherry-pick it.</p>
+    <ol id="graph" aria-live="polite"></ol>
+  </section>
+
+  <section id="stage" aria-label="The game">
+    <canvas id="screen" role="img" aria-label="The game, drawn by COBOL on your graphics card" tabindex="0"></canvas>
+    <div id="hud" aria-hidden="true">
+      <div id="hud-top">
+        <div class="score"><span class="label">Score</span><span id="score">0</span></div>
+        <div id="boss-bar" hidden>
+          <div class="boss-name">ORIGIN <span>guardian of main</span></div>
+          <div class="boss-meter"><i id="boss-shield"></i><i id="boss-hull"></i></div>
+          <div class="boss-read"><span id="boss-what">SHIELD</span> <b id="boss-number">99999</b></div>
+        </div>
+        <div class="merged"><span class="label">Merged</span><span id="merged">0</span></div>
+      </div>
+      <svg id="sights" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <g id="sight-near"><circle r="1.6" /><path d="M-3 0h-1.6M3 0h1.6M0 -3v-1.6M0 3v1.6" /></g>
+        <g id="sight-far"><path d="M-1.4 -1.4l-1 -1M1.4 -1.4l1 -1M-1.4 1.4l-1 1M1.4 1.4l1 1" /><circle r="0.35" /></g>
+        <g id="lock" opacity="0"><path id="lock-box" d="" /></g>
+      </svg>
+      <div id="label" hidden><span class="head" id="label-head"></span><span class="text" id="label-text"></span></div>
+      <div id="banner" aria-live="polite"><h3 id="banner-text"></h3><p id="banner-sub"></p></div>
+      <p id="status"></p>
+      <div id="popups"></div>
+      <div id="hud-bottom">
+        <div class="gauges">
+          <div class="gauge shield"><span class="label">Shield</span><div class="meter"><i id="shield-bar"></i></div><span class="num" id="shield-num">60</span></div>
+          <div class="gauge hull"><span class="label">Hull</span><div class="meter"><i id="hull-bar"></i></div><span class="num" id="hull-num">100</span></div>
+        </div>
+        <div class="kit">
+          <span><b id="guns">1</b> gun</span><span>power <b id="power">10</b></span><span id="broken-note" hidden></span>
+        </div>
+      </div>
+    </div>
+    <button id="boost" type="button" aria-label="Boost">BOOST</button>
+
+    <div id="title" class="overlay">
+      <div class="title-card">
+        <p class="kicker">A cob3d game, in COBOL</p>
+        <h1 class="logo" aria-label="Star Cob 3D"><span class="star">STAR</span> <span class="cob">COB</span></h1>
+        <p class="blurb">Fly COB-1 through <b id="title-count">the last commits</b> of <b>cobolverse</b>, oldest first. Every enemy is a commit: shoot it to merge it into your history and it powers you up. The <b class="bad">red</b> ones broke CI. At the end, ORIGIN guards main with a shield of 99999.</p>
+        <button id="start" type="button" class="primary">Press start</button>
+        <ul class="keys">
+          <li><kbd>←</kbd><kbd>↑</kbd><kbd>→</kbd><kbd>↓</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> fly</li>
+          <li><kbd>Space</kbd> fire</li>
+          <li><kbd>Shift</kbd> boost, <kbd>X</kbd> brake</li>
+          <li><kbd>P</kbd> pause</li>
+        </ul>
+        <p class="small">A gamepad works too. While you type in the COBOL, time runs at a third of its speed.</p>
+        <p class="small" id="touch-help">On a touch screen, hold the picture and drag to fly. It fires while you hold.</p>
+      </div>
+    </div>
+    <div id="loading" class="overlay"><div class="spinner" aria-hidden="true"></div><p id="loading-what">Compiling the COBOL for your graphics card</p></div>
+    <div id="paused" class="overlay" hidden><div class="pause-card"><h2>Paused</h2><p class="small">Press <kbd>P</kbd> or click the picture to go on.</p></div></div>
+    <div id="end" class="overlay" hidden>
+      <div class="end-card">
+        <h2 id="end-title">MAIN IS GREEN</h2>
+        <p id="end-what"></p>
+        <dl id="end-stats"></dl>
+        <div class="end-buttons">
+          <button id="again" type="button" class="primary">Fly again</button>
+          <button id="retry-boss" type="button" hidden></button>
+          <button id="end-share" type="button">Copy a link to my COBOL</button>
+        </div>
+      </div>
+    </div>
+    <dialog id="settings">
+      <form method="dialog">
+        <h2>Settings</h2>
+        <label>Picture <select id="quality"><option value="auto">Auto: keep it smooth</option><option value="1">Sharp</option><option value="0.75">Balanced</option><option value="0.5">Fast</option></select></label>
+        <label>Sound <input id="volume" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+        <label>Music <input id="music" type="range" min="0" max="1" step="0.01" value="0.55"></label>
+        <label class="check"><input id="shake" type="checkbox" checked> The camera shakes when you are hit</label>
+        <p class="small" id="gpu-name"></p>
+        <button type="submit" class="primary">Done</button>
+      </form>
+    </dialog>
+    <p id="sorry" hidden></p>
+  </section>
+
+  <section id="code" aria-label="The COBOL">
+    <div id="tabs" role="tablist" aria-label="Programs"></div>
+    <p id="what"></p>
+    <div id="src"></div>
+    <p id="said" role="status"></p>
+    <div id="dials"></div>
+    <div id="tools">
+      <button id="undo" type="button" disabled>Undo my changes here</button>
+      <button id="share" type="button">Copy a link to my COBOL</button>
+    </div>
+    <footer>Drawn by <a href="https://github.com/cobolverse/cob3d">cob3d</a>, a 3D engine written in COBOL, on <a href="https://github.com/cobolverse/cobgl">cobgl</a>. <a href="https://github.com/cobolverse/star-cob-3d">Source</a>. The <a href="https://cobolverse.github.io/star-cob/">first Star Cob</a>. Part of <a href="https://cobolverse.github.io/">cobolverse</a>.</footer>
+  </section>
+  <nav id="phone-tabs" aria-label="Panels">
+    <button type="button" data-panel="history" aria-pressed="false">History</button>
+    <button type="button" data-panel="code" aria-pressed="false">COBOL</button>
+  </nav>
+</main>
+<script type="module" src="app/main.js"></script>
+</body>
+</html>
