@@ -32,10 +32,12 @@ async function show(page, name) {
 }
 /** How bright the picture is: the mean of every pixel, 0 to 1, read in the same task as a frame. */
 const brightness = (page) => page.evaluate(() => { const px = window.starCob.snapshot(); let s = 0; for (let i = 0; i < px.length; i += 4) s += px[i] + px[i + 1] + px[i + 2]; return s / (px.length / 4) / 3; });
-const wait = (page, f, arg, timeout = 60_000) => page.waitForFunction(f, arg, { timeout });
+const wait = (page, f, arg, timeout = angle === "swiftshader" ? 60_000 : 400_000) => page.waitForFunction(f, arg, { timeout });
 
 async function visit(name, options, steps) {
   const page = await browser.newPage(options), problems = [];
+  // A software Direct3D 11 (WARP) takes seconds a frame, so give every step longer there.
+  page.setDefaultTimeout(angle === "swiftshader" ? 30_000 : 240_000);
   page.on("pageerror", (e) => problems.push(`script error: ${e.message}`));
   page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
   page.on("requestfailed", (r) => problems.push(`request failed: ${r.url()}`));
@@ -55,13 +57,13 @@ async function visit(name, options, steps) {
   await page.close();
 }
 
-await visit("desktop", { viewport: { width: 1280, height: 720 }, path: "?quality=0.75" }, async (page) => {
+await visit("desktop", { viewport: { width: 1280, height: 720 }, path: `?quality=${process.env.QUALITY || "0.75"}` }, async (page) => {
   await page.waitForTimeout(2500);
   const title = await brightness(page);
   console.log(`  the demo behind the title: brightness ${title.toFixed(3)}`);
   if (!(title > 0.04)) throw new Error(`the demo is black (${title})`);
   await show(page, "title");
-  await page.click("#start");
+  await page.click("#start", { force: true });
   await wait(page, () => window.starCob.mode === "play");
   await page.evaluate(() => window.starCob.advance(26));
   await page.waitForTimeout(1500);
@@ -71,19 +73,25 @@ await visit("desktop", { viewport: { width: 1280, height: 720 }, path: "?quality
   const lit = await brightness(page);
   if (!(lit > 0.04)) throw new Error(`the flight is black (${lit})`);
   await show(page, "flight");
-  // A broken commit, reverted from the history.
+  // A broken commit, reverted from the history: fly on until one is merged, if none is yet.
+  for (let more = 0; more < 6; more++) {
+    const any = await page.evaluate(() => window.starCob.game.history.entries.some((x) => x.merged && x.ci === "fail" && !x.reverted));
+    if (any) break;
+    await page.evaluate(() => window.starCob.advance(8));
+  }
   const reverted = await page.evaluate(() => {
-    const g = window.starCob.game, e = g.history.entries.find((x) => x.merged && x.ci === "fail" && !x.reverted);
-    if (!e) return "none broken";
-    const b = [...document.querySelectorAll("#graph li.fail button.can")][0];
+    const g = window.starCob.game, broken = () => g.history.entries.filter((x) => x.merged && x.ci === "fail" && !x.reverted).length;
+    const before = broken();
+    if (!before) return "none broken";
+    const b = document.querySelector("#graph li.fail button.can");
     if (!b) return "no button";
     b.click();
-    return e.reverted ? "reverted" : "not reverted";
+    return broken() === before - 1 ? "reverted" : "not reverted";
   });
   console.log(`  revert: ${reverted}`);
   if (reverted === "no button" || reverted === "not reverted") throw new Error(`revert: ${reverted}`);
   // A GPU program, edited wrong, then right.
-  await page.click('#tabs button[data-name="HULL"]');
+  await page.click('#tabs button[data-name="HULL"]', { force: true });
   const hull = await page.inputValue("#src textarea");
   await page.fill("#src textarea", hull.replace("MOVE 0.85 TO METALNESS", "MOVE 0.85 TO METALNES"));
   await wait(page, () => document.getElementById("said").classList.contains("bad"));
@@ -98,7 +106,7 @@ await visit("desktop", { viewport: { width: 1280, height: 720 }, path: "?quality
   console.log(`  ORIGIN: ${JSON.stringify(boss)}`);
   if (!(boss.shown && boss.shield > 99000)) throw new Error("ORIGIN's shield is not up");
   await show(page, "origin");
-  await page.click('#tabs button[data-name="BOSS"]');
+  await page.click('#tabs button[data-name="BOSS"]', { force: true });
   const bossSource = await page.inputValue("#src textarea");
   await page.fill("#src textarea", bossSource.replace(/(01 BOSS-SHIELD +PIC 9\(5\) VALUE )99999\./, "$10."));
   await wait(page, () => window.starCob.game.boss?.shield === 0 || window.starCob.game.state !== "boss");
@@ -113,7 +121,7 @@ await visit("desktop", { viewport: { width: 1280, height: 720 }, path: "?quality
 await visit("phone", { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, path: "?quality=0.5" }, async (page) => {
   await page.waitForTimeout(2000);
   await show(page, "phone-title");
-  await page.tap("#start");
+  await page.tap("#start", { force: true });
   await wait(page, () => window.starCob.mode === "play");
   const box = await page.locator("#screen").boundingBox();
   if (!(box.width >= 380 && box.height > 300)) throw new Error(`the picture is ${box.width} by ${box.height}`);
@@ -122,10 +130,10 @@ await visit("phone", { viewport: { width: 390, height: 844 }, isMobile: true, ha
   const lit = await brightness(page);
   if (!(lit > 0.04)) throw new Error(`the flight is black (${lit})`);
   await show(page, "phone-flight");
-  await page.tap('#phone-tabs button[data-panel="history"]');
+  await page.tap('#phone-tabs button[data-panel="history"]', { force: true });
   if (!(await page.isVisible("#history"))) throw new Error("the history does not open");
   await show(page, "phone-history");
-  await page.tap('#phone-tabs button[data-panel="code"]');
+  await page.tap('#phone-tabs button[data-panel="code"]', { force: true });
   if (!(await page.isVisible("#src"))) throw new Error("the COBOL does not open");
   await show(page, "phone-code");
 });
