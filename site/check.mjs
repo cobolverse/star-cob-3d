@@ -57,7 +57,8 @@ async function visit(name, options, steps) {
   await page.close();
 }
 
-await visit("desktop", { viewport: { width: 1280, height: 720 }, path: `?quality=${process.env.QUALITY || "0.75"}` }, async (page) => {
+// The desktop flies on the autopilot, so that a slow GPU's seconds between steps are flown too.
+await visit("desktop", { viewport: { width: 1280, height: 720 }, path: `?quality=${process.env.QUALITY || "0.75"}&autopilot` }, async (page) => {
   await page.waitForTimeout(2500);
   const title = await brightness(page);
   console.log(`  the demo behind the title: brightness ${title.toFixed(3)}`);
